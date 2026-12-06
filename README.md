@@ -4,6 +4,8 @@ An agent for Solana copy traders. Give it the wallet you are about to copy and i
 
 Built from 6 December 2026 for *Long Tail: a CoinGecko API Hackathon on Solana*, AI Agents track. Data by [CoinGecko API](https://www.coingecko.com/en/api).
 
+**Live:** [copy-auditor-beta.vercel.app](https://copy-auditor-beta.vercel.app) · **Repo:** [github.com/Poomchaio/copy-auditor](https://github.com/Poomchaio/copy-auditor)
+
 ![A COPY verdict with all nine checks](docs/copy.png)
 
 ## The problem

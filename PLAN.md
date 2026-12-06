@@ -21,10 +21,14 @@ Entry for *Long Tail: a CoinGecko API Hackathon on Solana*, AI Agents track. Wha
 
 1. Sign one real swap from the COPY button in Phantom. Everything up to the signature has been run; the signature itself has not.
 2. Put a real Discord webhook in `ALERT_WEBHOOK_URL` and confirm an alert lands. It has only been run against a local listener.
-3. Deploy the app and set `COINGECKO_API_KEY` on the host. The Blink only works from a public URL, and has not been opened in a Blink client yet.
-4. Push to a public GitHub repo. `.env` is ignored; check it stays out.
-5. Record the demo, under 3 minutes.
-6. Submit the live link, repo and video on Earn. Post progress on X tagging @coingecko_api and @superteam.
+3. Record the demo, under 3 minutes.
+4. Submit the live link, repo and video on Earn. Post progress on X tagging @coingecko_api and @superteam.
+
+## Done for submission hosts
+
+- Live app: https://copy-auditor-beta.vercel.app (`COINGECKO_API_KEY` set; Vercel auth off).
+- Public repo: https://github.com/Poomchaio/copy-auditor (`.env` not tracked; GitHub connected for auto-deploy).
+- Smoke-checked on the host: home, `/actions.json`, `/api/leaders`, `/api/audit`, Blink `GET /api/actions/copy`.
 
 ## Demo, 3 minutes
 

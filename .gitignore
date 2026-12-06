@@ -8,3 +8,4 @@ next-env.d.ts
 .DS_Store
 # Written by `next dev` on every start
 AGENTS.md
+.vercel
