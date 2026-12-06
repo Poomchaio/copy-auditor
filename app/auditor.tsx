@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { AuditResult } from "@/src/audit";
-import { price, span, usd, verdictWord } from "@/src/format";
+import { cappedSize } from "@/src/blink";
+import { price, sourceLabel, span, usd, verdictWord } from "@/src/format";
 import type { Leader } from "@/src/leaders";
 import { isSolanaAddress } from "@/src/solana";
 import type { Check } from "@/src/verdict";
 
-const WATCH_MS = 60_000;
+const WATCH_MS = 30_000;
 const MARKS: Record<Check["status"], { mark: string; word: string }> = {
   pass: { mark: "✓", word: "Passed" },
   fail: { mark: "✕", word: "Failed" },
@@ -28,17 +29,19 @@ export function Auditor() {
   const [size, setSize] = useState("100");
   const [result, setResult] = useState<AuditResult | null>(null);
   const [load, setLoad] = useState<Load>({ state: "idle" });
-  const [leaders, setLeaders] = useState<Leader[]>([]);
+  const [leaders, setLeaders] = useState<Leader[] | null>(null);
   const [watching, setWatching] = useState(false);
   const [log, setLog] = useState<LogEntry[]>([]);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
   const lastKey = useRef<string | null>(null);
 
   const audit = useCallback(async (wallet: string, copyUsd: string, quiet = false) => {
     if (!quiet) setLoad({ state: "loading" });
     try {
+      const fresh = quiet ? "&fresh=1" : "";
       const response = await fetch(
-        `/api/audit?leader=${wallet}&copyUsd=${encodeURIComponent(copyUsd)}`,
+        `/api/audit?leader=${wallet}&copyUsd=${encodeURIComponent(copyUsd)}${fresh}`,
       );
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "The audit failed.");
@@ -46,12 +49,12 @@ export function Auditor() {
       setResult(next);
       setLoad({ state: "idle" });
       setCheckedAt(new Date().toLocaleTimeString());
-      const key = `${next.facts.leader}:${next.facts.buy?.txHash ?? "none"}:${next.verdict}`;
+      const key = `${next.facts.leader}:${next.facts.buy?.txHash ?? "none"}:${next.verdict}:${next.ruleId}`;
       if (key !== lastKey.current) {
         lastKey.current = key;
         setLog((entries) => [
           {
-            key,
+            key: `${key}:${Date.now()}`,
             at: new Date().toLocaleTimeString(),
             verdict: verdictWord(next.verdict),
             detail: next.summary,
@@ -81,6 +84,7 @@ export function Auditor() {
       if (trimmed !== result?.facts.leader) {
         setLog([]);
         lastKey.current = null;
+        setWatching(false);
       }
       window.history.replaceState(null, "", `?leader=${trimmed}&size=${encodeURIComponent(copyUsd)}`);
       void audit(trimmed, copyUsd);
@@ -103,10 +107,12 @@ export function Auditor() {
       .then((body: { leaders?: Leader[] }) => setLeaders(body.leaders ?? []))
       .catch(() => setLeaders([]));
   }, [audit]);
+  // leaders null = still loading; [] = none returned.
 
   const watched = result?.facts.leader;
   useEffect(() => {
     if (!watching || !watched) return;
+    void audit(watched, size, true);
     const timer = window.setInterval(() => void audit(watched, size, true), WATCH_MS);
     return () => window.clearInterval(timer);
   }, [watching, watched, size, audit]);
@@ -114,6 +120,18 @@ export function Auditor() {
   function submit(event: FormEvent) {
     event.preventDefault();
     start(leader, size);
+  }
+
+  async function copyShareLink() {
+    if (!result) return;
+    const url = `${window.location.origin}/?leader=${result.facts.leader}&size=${encodeURIComponent(size)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2_000);
+    } catch {
+      setCopiedLink(false);
+    }
   }
 
   const invalid = load.state === "error";
@@ -159,26 +177,28 @@ export function Auditor() {
           {invalid ? load.message : "Read-only. Nothing is signed or sent by auditing."}
         </p>
 
-        {leaders.length > 0 && (
+        {leaders === null ? (
+          <p className="hint">Loading trending wallets from CoinGecko…</p>
+        ) : leaders.length > 0 ? (
           <div className="leaders">
             <span>Top traders of trending tokens right now:</span>
             {leaders.map((item) => (
               <button
                 key={item.wallet}
                 type="button"
-                className="leader"
+                className={item.wallet === leader ? "leader leader--active" : "leader"}
                 onClick={() => start(item.wallet, size)}
               >
                 {item.symbol} · {short(item.wallet)}
               </button>
             ))}
           </div>
-        )}
+        ) : null}
       </section>
 
       <div aria-live="polite">
         {result ? (
-          <Result result={result} />
+          <Result result={result} size={size} onCopyLink={() => void copyShareLink()} copiedLink={copiedLink} />
         ) : (
           load.state === "loading" && <p className="status">Reading the wallet from CoinGecko…</p>
         )}
@@ -196,10 +216,12 @@ export function Auditor() {
               Keep watching this wallet
             </label>
             <span className="watch__state">
-              {watching ? `Re-checks every minute. Last check ${checkedAt}.` : `Checked ${checkedAt}.`}
+              {watching
+                ? `Fresh CoinGecko re-check every 30s. Last check ${checkedAt}.`
+                : `Checked ${checkedAt}.`}
             </span>
           </div>
-          {log.length > 1 && (
+          {(watching || log.length > 1) && (
             <ol className="log">
               {log.map((entry) => (
                 <li key={entry.key}>
@@ -216,9 +238,22 @@ export function Auditor() {
   );
 }
 
-function Result({ result }: { result: AuditResult }) {
+function Result({
+  result,
+  size,
+  onCopyLink,
+  copiedLink,
+}: {
+  result: AuditResult;
+  size: string;
+  onCopyLink: () => void;
+  copiedLink: boolean;
+}) {
   const { facts } = result;
   const buy = facts.buy;
+  const decided = result.checks.find((check) => check.id === result.ruleId);
+  const blinkSize = cappedSize(result.copyUsd, result.maxCopyUsd);
+  const blinkPath = `/api/actions/copy?leader=${facts.leader}&amount=${blinkSize}`;
   return (
     <section className="result" aria-label="Verdict">
       <div className="verdict">
@@ -226,6 +261,11 @@ function Result({ result }: { result: AuditResult }) {
           {verdictWord(result.verdict)}
         </h2>
         <p className="verdict__summary">{result.summary}</p>
+        {decided && (
+          <p className="verdict__decided">
+            Decided by <strong>{decided.label}</strong>
+          </p>
+        )}
 
         <dl className="facts">
           <dt>Wallet</dt>
@@ -273,20 +313,49 @@ function Result({ result }: { result: AuditResult }) {
         <div className="action">
           {result.verdict === "COPY" && buy ? (
             <CopyAction
-              key={`${facts.leader}:${buy.txHash}:${result.copyUsd}`}
+              key={`${facts.leader}:${buy.txHash}:${blinkSize}`}
               leader={facts.leader}
               symbol={buy.symbol}
-              sizeUsd={Math.min(result.copyUsd, result.maxCopyUsd ?? result.copyUsd)}
+              sizeUsd={blinkSize}
             />
           ) : (
-            <p>No transaction is offered unless the verdict is COPY.</p>
+            <>
+              <p>Swap unlocks only on COPY. You can still open the Blink to re-check later.</p>
+              <div className="action__row">
+                <a
+                  href={`https://dial.to/?action=solana-action:${encodeURIComponent(absolute(blinkPath))}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open as a Blink
+                </a>
+                <button type="button" className="button button--quiet" onClick={onCopyLink}>
+                  {copiedLink ? "Link copied" : "Copy share link"}
+                </button>
+              </div>
+            </>
+          )}
+          {result.verdict === "COPY" && (
+            <div className="action__row" style={{ marginTop: "0.5rem" }}>
+              <button type="button" className="button button--quiet" onClick={onCopyLink}>
+                {copiedLink ? "Link copied" : "Copy share link"}
+              </button>
+              <span className="hint" style={{ margin: 0 }}>
+                Size used for the swap: {usd(blinkSize)}
+                {size !== String(blinkSize) ? ` (capped from $${size})` : ""}
+              </span>
+            </div>
           )}
         </div>
       </div>
 
       <ol className="checks">
         {result.checks.map((check) => (
-          <li key={check.id} className="check" data-status={check.status}>
+          <li
+            key={check.id}
+            className={check.id === result.ruleId ? "check check--decided" : "check"}
+            data-status={check.status}
+          >
             <span className="check__mark" aria-hidden="true">
               {MARKS[check.status].mark}
             </span>
@@ -296,7 +365,10 @@ function Result({ result }: { result: AuditResult }) {
               {check.id === result.ruleId && <span className="decided">decided</span>}
             </span>
             <span className="check__detail">{check.detail}</span>
-            <span className="check__source">{check.source}</span>
+            <details className="check__source">
+              <summary>{sourceLabel(check.source)}</summary>
+              <code>{check.source}</code>
+            </details>
           </li>
         ))}
       </ol>
@@ -381,7 +453,7 @@ function CopyAction(props: { leader: string; symbol: string; sizeUsd: number }) 
         ) : swap.state === "error" ? (
           swap.message
         ) : (
-          "Builds a Jupiter swap from your USDC. The audit runs again first, and only your wallet signs."
+          "Builds a Jupiter swap from your USDC. The audit runs again first; impact over 3% is refused; only your wallet signs."
         )}
       </p>
     </>

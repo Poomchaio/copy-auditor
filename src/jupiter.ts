@@ -2,12 +2,14 @@ import { USDC } from "./solana";
 
 const JUPITER = "https://lite-api.jup.ag/swap/v1";
 const SLIPPAGE_BPS = 100;
+/** Refuse a COPY swap when Jupiter reports impact above this share. */
+export const MAX_PRICE_IMPACT = 0.03;
 
 export interface SwapQuote {
   /** Raw Jupiter quote, passed back unchanged when building the transaction. */
   raw: unknown;
   outAmount: string;
-  priceImpactPct: string;
+  priceImpactPct: number | null;
 }
 
 /** Quote for spending `usd` of USDC on `mint`. Null when Jupiter has no route. */
@@ -21,7 +23,21 @@ export async function quoteUsdcSwap(mint: string, usd: number): Promise<SwapQuot
   const outAmount = body?.outAmount;
   if (typeof outAmount !== "string") return null;
   const impact = body?.priceImpactPct;
-  return { raw: body, outAmount, priceImpactPct: typeof impact === "string" ? impact : "unknown" };
+  const priceImpactPct =
+    typeof impact === "number"
+      ? impact
+      : typeof impact === "string" && impact !== ""
+        ? Number(impact)
+        : null;
+  return {
+    raw: body,
+    outAmount,
+    priceImpactPct: Number.isFinite(priceImpactPct) ? priceImpactPct : null,
+  };
+}
+
+export function impactTooHigh(quote: SwapQuote): boolean {
+  return quote.priceImpactPct !== null && quote.priceImpactPct > MAX_PRICE_IMPACT * 100;
 }
 
 /**
@@ -32,6 +48,11 @@ export async function buildSwapTransaction(
   quote: SwapQuote,
   account: string,
 ): Promise<{ transaction: string } | { error: string }> {
+  if (impactTooHigh(quote)) {
+    return {
+      error: `Price impact is ${quote.priceImpactPct?.toFixed(2)}%, over the ${MAX_PRICE_IMPACT * 100}% cap.`,
+    };
+  }
   const response = await safeFetch(`${JUPITER}/swap`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -39,6 +60,7 @@ export async function buildSwapTransaction(
       quoteResponse: quote.raw,
       userPublicKey: account,
       dynamicComputeUnitLimit: true,
+      prioritizationFeeLamports: "auto",
     }),
   });
   const body = await json(response);

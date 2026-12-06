@@ -21,7 +21,7 @@ function facts(over: Partial<Facts> = {}): Facts {
       usd: 500,
     },
     soldAfterBuy: false,
-    position: { boughtTokens: 1_000, soldTokens: 100, trades: 4 },
+    position: { boughtTokens: 1_000, soldTokens: 100, trades: 4, complete: true },
     record: {
       totalRealizedPnlUsd: 5_000,
       winners: 8,
@@ -52,8 +52,12 @@ test("every check passing is the only way to COPY", () => {
 });
 
 test("a failed wallet call gives no verdict", () => {
-  assert.deepEqual(verdictOf({ tradesOk: false }), ["INSUFFICIENT_DATA", "missing_wallet"]);
-  assert.deepEqual(verdictOf({ pnlOk: false }), ["INSUFFICIENT_DATA", "missing_wallet"]);
+  assert.deepEqual(verdictOf({ tradesOk: false, pnlOk: false }), [
+    "INSUFFICIENT_DATA",
+    "missing_wallet",
+  ]);
+  assert.deepEqual(verdictOf({ tradesOk: false }), ["INSUFFICIENT_DATA", "missing_trades"]);
+  assert.deepEqual(verdictOf({ pnlOk: false }), ["INSUFFICIENT_DATA", "missing_pnl"]);
 });
 
 test("no buy in the window is nothing to copy", () => {
@@ -66,10 +70,19 @@ test("a sell after the buy is too late", () => {
 
 test("selling 70% of the tokens bought is too late, 69% is not", () => {
   const sold = (soldTokens: number) => ({
-    position: { boughtTokens: 1_000, soldTokens, trades: 5 },
+    position: { boughtTokens: 1_000, soldTokens, trades: 5, complete: true },
   });
   assert.deepEqual(verdictOf(sold(700)), ["TOO_LATE", "holding"]);
   assert.deepEqual(verdictOf(sold(690)), ["COPY", "copy"]);
+});
+
+test("a truncated position history cannot prove the wallet still holds", () => {
+  assert.deepEqual(
+    verdictOf({
+      position: { boughtTokens: 1_000, soldTokens: 100, trades: 900, complete: false },
+    }),
+    ["INSUFFICIENT_DATA", "holding"],
+  );
 });
 
 test("300 trades inside a day is a bot, and that outranks an exit", () => {
@@ -77,6 +90,17 @@ test("300 trades inside a day is a bot, and that outranks an exit", () => {
   assert.deepEqual(verdictOf(pace(2)), ["SKIP", "pace"]);
   assert.deepEqual(verdictOf({ ...pace(2), soldAfterBuy: true }), ["SKIP", "pace"]);
   assert.deepEqual(verdictOf(pace(1_440)), ["COPY", "copy"]);
+});
+
+test("a short burst of trades is a bot even without a full page", () => {
+  assert.deepEqual(verdictOf({ pace: { trades: 40, minutes: 10, pageFull: false } }), [
+    "SKIP",
+    "pace",
+  ]);
+  assert.deepEqual(verdictOf({ pace: { trades: 39, minutes: 10, pageFull: false } }), [
+    "COPY",
+    "copy",
+  ]);
 });
 
 test("a wallet that lost money overall is skipped", () => {

@@ -149,13 +149,14 @@ async function loadPosition(
   for (let page = 0; page < MAX_POSITION_PAGES; page += 1) {
     const suffix: string = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
     const payload = await cgGet(`${walletTradesPath(leader, false)}?${window}${suffix}`, apiKey);
-    if (!payload) return page === 0 ? null : positionOf(trades, mint);
+    if (!payload) return page === 0 ? null : positionOf(trades, mint, false);
     const parsed = parseTrades(payload);
     trades.push(...parsed.trades);
     cursor = parsed.nextCursor;
     if (!cursor) break;
   }
-  return positionOf(trades, mint);
+  // A leftover cursor means we hit the page cap with more history unread.
+  return positionOf(trades, mint, !cursor);
 }
 
 function walletTradesPath(leader: string, withPageSize = true): string {

@@ -6,6 +6,9 @@ export const RULES = {
   soldShare: 0.7,
   /** 300 trades inside this many minutes (one day) is a bot, not a wallet to follow by hand. */
   botPageMinutes: 1_440,
+  /** Even without a full page, this many trades inside this many minutes is a bot. */
+  botBurstTrades: 40,
+  botBurstMinutes: 30,
   /** One token carrying this share of all winnings is a lucky trade, not a record. */
   oneHitShare: 0.6,
   /** Winning tokens needed before the record counts. */
@@ -66,7 +69,13 @@ export interface Facts {
   /** The wallet sent buy.mint away in a trade newer than the buy. */
   soldAfterBuy: boolean;
   /** Token amounts of buy.mint bought and sold over the last 30 days. */
-  position: { boughtTokens: number; soldTokens: number; trades: number } | null;
+  position: {
+    boughtTokens: number;
+    soldTokens: number;
+    trades: number;
+    /** False when CoinGecko still had more pages than we fetched. */
+    complete: boolean;
+  } | null;
   record: {
     totalRealizedPnlUsd: number;
     /** Tokens with positive realized PnL, base currencies excluded. */
@@ -120,10 +129,16 @@ export function decide(facts: Facts, copyUsd: number): Decision {
   const walletPath = `/onchain/networks/solana/wallets/${facts.leader}/trades`;
 
   if (!facts.tradesOk || !facts.pnlOk) {
+    const ruleId =
+      !facts.tradesOk && !facts.pnlOk
+        ? "missing_wallet"
+        : !facts.tradesOk
+          ? "missing_trades"
+          : "missing_pnl";
     return {
       ...base,
       verdict: "INSUFFICIENT_DATA",
-      ruleId: "missing_wallet",
+      ruleId,
       summary: "CoinGecko did not return this wallet's trades or PnL. No verdict.",
       checks: [],
     };
@@ -215,6 +230,15 @@ function holdingCheck(facts: Facts, buy: Buy, path: string): Check {
       path,
     );
   }
+  if (!position.complete) {
+    return check(
+      "holding",
+      label,
+      "unknown",
+      `30-day trades of ${buy.symbol} were truncated. Not treated as safe.`,
+      path,
+    );
+  }
   const share = position.soldTokens / position.boughtTokens;
   const detail =
     share >= 1
@@ -227,19 +251,29 @@ function paceCheck(facts: Facts, path: string): Check {
   const label = "Slow enough to follow";
   const pace = facts.pace;
   if (!pace) return check("pace", label, "unknown", "Trade history did not load.", path);
-  if (!pace.pageFull) {
-    return check("pace", label, "pass", `${pace.trades} trades in the last 7 days.`, path);
+  if (pace.pageFull) {
+    const fast = pace.minutes < RULES.botPageMinutes;
+    return check(
+      "pace",
+      label,
+      fast ? "fail" : "pass",
+      fast
+        ? `${pace.trades} trades in ${span(pace.minutes)}. This is a bot.`
+        : `${pace.trades} trades over ${span(pace.minutes)}.`,
+      path,
+    );
   }
-  const fast = pace.minutes < RULES.botPageMinutes;
-  return check(
-    "pace",
-    label,
-    fast ? "fail" : "pass",
-    fast
-      ? `${pace.trades} trades in ${span(pace.minutes)}. This is a bot.`
-      : `${pace.trades} trades over ${span(pace.minutes)}.`,
-    path,
-  );
+  // A short burst is still a bot even before CoinGecko fills the page.
+  if (pace.trades >= RULES.botBurstTrades && pace.minutes < RULES.botBurstMinutes) {
+    return check(
+      "pace",
+      label,
+      "fail",
+      `${pace.trades} trades in ${span(pace.minutes)}. This is a bot.`,
+      path,
+    );
+  }
+  return check("pace", label, "pass", `${pace.trades} trades in the last 7 days.`, path);
 }
 
 function netPnlCheck(facts: Facts, path: string): Check {

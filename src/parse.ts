@@ -72,14 +72,18 @@ export function paceOf(trades: Trade[], pageSize: number): Facts["pace"] {
   return { trades: trades.length, minutes, pageFull: trades.length >= pageSize };
 }
 
-export function positionOf(trades: Trade[], mint: string): NonNullable<Facts["position"]> {
+export function positionOf(
+  trades: Trade[],
+  mint: string,
+  complete = true,
+): NonNullable<Facts["position"]> {
   let boughtTokens = 0;
   let soldTokens = 0;
   for (const trade of trades) {
     if (trade.toToken === mint) boughtTokens += trade.toAmount;
     if (trade.fromToken === mint) soldTokens += trade.fromAmount;
   }
-  return { boughtTokens, soldTokens, trades: trades.length };
+  return { boughtTokens, soldTokens, trades: trades.length, complete };
 }
 
 export function parsePnlPage(payload: unknown): PnlPage | null {
@@ -186,15 +190,20 @@ export function parseExitReserveUsd(payload: unknown, mint: string): number | nu
   const data = field(payload, "data");
   if (!Array.isArray(data)) return null;
   let reserve = 0;
+  let matched = 0;
   for (const pool of data) {
     const relationships = field(pool, "relationships");
     const baseToken = tokenId(relationships, "base_token");
     const quoteToken = tokenId(relationships, "quote_token");
-    const other = baseToken === mint ? quoteToken : baseToken;
+    if (!baseToken || !quoteToken) continue;
+    const other =
+      baseToken === mint ? quoteToken : quoteToken === mint ? baseToken : null;
     if (!other || !BASE_MINTS.has(other)) continue;
     reserve += number(field(pool, "attributes"), "reserve_in_usd") ?? 0;
+    matched += 1;
   }
-  return reserve;
+  // No matching pool is unknown liquidity, not a $0 cap.
+  return matched === 0 ? null : reserve;
 }
 
 function tokenId(relationships: unknown, key: string): string | null {

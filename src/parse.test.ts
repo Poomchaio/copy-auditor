@@ -70,7 +70,12 @@ test("position adds up token amounts in both directions", () => {
       row("s1", "2026-12-03T00:00:00Z", "MintB", SOL),
     ],
   });
-  assert.deepEqual(positionOf(trades, "MintB"), { boughtTokens: 2_000, soldTokens: 2, trades: 3 });
+  assert.deepEqual(positionOf(trades, "MintB"), {
+    boughtTokens: 2_000,
+    soldTokens: 2,
+    trades: 3,
+    complete: true,
+  });
 });
 
 test("pace measures the span of a full page", () => {
@@ -144,4 +149,9 @@ test("exit liquidity counts SOL and USDC pools on either side, and nothing else"
     "Mint",
   );
   assert.equal(reserve, 1500);
+  // A pool that does not include the mint must not inflate the cap.
+  assert.equal(
+    parseExitReserveUsd({ data: [pool(SOL, "Unrelated", "9000")] }, "Mint"),
+    null,
+  );
 });

@@ -1,8 +1,9 @@
 import { auditWallet, type AuditResult } from "@/src/audit";
 import { ACTION_HEADERS, actionJson, cappedSize } from "@/src/blink";
 import { parseCopyUsd } from "@/src/size";
-import { usd, verdictWord } from "@/src/format";
-import { buildSwapTransaction, quoteUsdcSwap } from "@/src/jupiter";
+import { pct, usd, verdictWord } from "@/src/format";
+import { buildSwapTransaction, impactTooHigh, quoteUsdcSwap } from "@/src/jupiter";
+import { clientKey, rateLimit } from "@/src/rate-limit";
 import { isSolanaAddress } from "@/src/solana";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +18,10 @@ export function OPTIONS(): Response {
 }
 
 export async function GET(request: Request): Promise<Response> {
+  const limited = rateLimit(`blink:${clientKey(request)}`, { limit: 40, windowMs: 60_000 });
+  if (!limited.ok) {
+    return actionJson({ message: "Too many Blink requests. Try again in a minute." }, 429);
+  }
   const url = new URL(request.url);
   const audit = await runAudit(url);
   if ("error" in audit) return actionJson({ message: audit.error }, audit.status);
@@ -67,6 +72,14 @@ export async function POST(request: Request): Promise<Response> {
   const quote = await quoteUsdcSwap(buy.mint, size);
   if (!quote) {
     return actionJson({ message: `Jupiter has no route from USDC to ${buy.symbol} right now.` }, 502);
+  }
+  if (impactTooHigh(quote)) {
+    return actionJson(
+      {
+        message: `Price impact is ${pct((quote.priceImpactPct ?? 0) / 100)}, over the 3% cap. No transaction was built.`,
+      },
+      422,
+    );
   }
   const swap = await buildSwapTransaction(quote, account);
   if ("error" in swap) {

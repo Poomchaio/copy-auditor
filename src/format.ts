@@ -45,6 +45,19 @@ export function verdictWord(verdict: string): string {
   return VERDICT_WORDS[verdict] ?? verdict;
 }
 
+/** Short CoinGecko citation for the UI; keep the full `GET …` path for agents and tests. */
+export function sourceLabel(source: string): string {
+  const path = source.replace(/^GET\s+/, "");
+  if (path.includes("/trades?token=")) return "CoinGecko · token trades";
+  if (path.includes("/wallets/") && path.includes("/trades")) return "CoinGecko · wallet trades";
+  if (path.includes("/pnl")) return "CoinGecko · wallet PnL";
+  if (path.includes("/top_holders")) return "CoinGecko · top holders";
+  if (path.includes("/pools")) return "CoinGecko · pools";
+  if (path.includes("/info")) return "CoinGecko · token info";
+  if (path.includes("/tokens/")) return "CoinGecko · token price";
+  return "CoinGecko";
+}
+
 const MARKS = { pass: "ok ", fail: "NO ", unknown: " ? " } as const;
 
 /**

@@ -11,10 +11,11 @@ Entry for *Long Tail: a CoinGecko API Hackathon on Solana*, AI Agents track. Wha
 
 - Verdict engine: nine checks, first proven failure decides, unknown never becomes COPY.
 - Live audit against CoinGecko: wallet trades, wallet PnL, token info, top holders, price, pools.
-- Web app with the verdict card, cited checks, suggested wallets and a watch toggle.
+- Web app with the verdict card, cited checks, suggested wallets and a watch toggle (fresh polls).
 - Command-line watcher with a Discord webhook alert.
-- MCP tool `audit_copy_trade` over stdio.
+- MCP tools `audit_copy_trade` (structured + Blink URL) and `list_trending_leaders` over stdio.
 - Solana Action (Blink) and an in-page Phantom button that build a Jupiter swap only on COPY.
+- Swap path gates Jupiter price impact over 3% and uses auto priority fees.
 - Tests for the rules and the parsers, with no network.
 
 ## Left before submitting

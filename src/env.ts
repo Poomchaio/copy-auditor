@@ -16,7 +16,14 @@ export function loadEnv(path = ".env"): void {
     if (splitAt < 1) continue;
     const key = trimmed.slice(0, splitAt);
     if (process.env[key]) continue;
-    process.env[key] = trimmed.slice(splitAt + 1);
+    let value = trimmed.slice(splitAt + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    process.env[key] = value;
   }
 }
 

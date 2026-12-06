@@ -20,7 +20,7 @@ For one wallet it runs nine checks in order. The first proven failure decides th
 
 | Check | Fails when | Verdict |
 |---|---|---|
-| Slow enough to follow | 300 trades in under a day | SKIP |
+| Slow enough to follow | 40+ trades in 30 minutes, or 300 trades in under a day | SKIP |
 | Still holding | It sold the token after this buy, or sold 70% of what it bought in 30 days | TOO LATE |
 | Profitable overall | All-time realized PnL on Solana is zero or negative | SKIP |
 | Repeat winner | Fewer than 3 tokens closed in profit | SKIP |
@@ -36,7 +36,7 @@ It runs four ways:
 
 - **Web app.** Paste a wallet, read the verdict, tick *Keep watching* to re-check every minute.
 - **Watcher.** `npm run watch -- <wallet>` polls the wallet and reports when a new buy appears or the reported buy gets sold. With `ALERT_WEBHOOK_URL` set, each report is posted to Discord.
-- **MCP tool.** `audit_copy_trade` lets another agent (Claude, Cursor, Codex) ask for a verdict before it copies a trade.
+- **MCP tools.** `audit_copy_trade` returns a structured verdict plus Blink/share URLs; `list_trending_leaders` feeds another agent wallets from CoinGecko trending pools.
 - **Blink.** A Solana Action that shows the verdict and builds the swap only on COPY.
 
 ![A SKIP verdict: one token is most of this wallet's winnings](docs/skip.png)
