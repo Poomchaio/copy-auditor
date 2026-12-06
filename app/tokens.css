@@ -1,0 +1,51 @@
+/* Hallmark · genre: editorial · theme: Almanac · cool pale paper, slate accent, grid lines */
+:root {
+  --color-paper: oklch(94% 0.008 245);
+  --color-paper-2: oklch(91% 0.01 245);
+  --color-paper-3: oklch(86% 0.012 240);
+  --color-rule: oklch(74% 0.012 240);
+  --color-rule-2: oklch(38% 0.018 240);
+  --color-muted: oklch(42% 0.014 245);
+  --color-ink-2: oklch(20% 0.018 245);
+  --color-ink: oklch(16% 0.02 245);
+  --color-accent: oklch(38% 0.135 250);
+  --color-focus: oklch(38% 0.135 250);
+
+  /* Verdict colours. Each is always paired with a word or a mark, never used alone. */
+  --color-copy: oklch(40% 0.11 152);
+  --color-skip: oklch(42% 0.15 28);
+  --color-late: oklch(44% 0.1 68);
+
+  --font-body: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SF Mono", monospace;
+
+  --text-xs: 0.6875rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.25rem;
+  --text-title: clamp(1.5rem, 2vw + 1rem, 2.25rem);
+  --text-verdict: clamp(2.75rem, 6vw + 1rem, 5rem);
+
+  --tracking-tight: -0.014em;
+  --tracking-label: 0.06em;
+  --lh-tight: 1.05;
+  --lh-snug: 1.25;
+  --lh-normal: 1.5;
+
+  --space-2xs: 0.25rem;
+  --space-xs: 0.5rem;
+  --space-sm: 0.75rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2rem;
+  --space-2xl: 3rem;
+  --space-3xl: 4.5rem;
+
+  --rule: 1px;
+  --measure: 62ch;
+  --page: 72rem;
+
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-fast: 120ms;
+}
